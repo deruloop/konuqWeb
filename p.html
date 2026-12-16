@@ -51,6 +51,7 @@
 			</footer>
 		</div>
 
+		<script src="/note-markdown.js"></script>
 		<script>
 			const SUPABASE_URL = "https://frqkwxfdvaqtongvfzoo.supabase.co"
 			const BUCKET = "published_hubs"
@@ -306,7 +307,24 @@
 				})
 			}
 
+			// Notes are published as markdown. Hubs published by older versions of the app hold
+			// `blocks` instead, and keep showing as they were.
+			const parsedNotes = new Map()
+			const partsOf = (note) => {
+				if (typeof note.markdown !== "string") return null
+				if (!parsedNotes.has(note)) parsedNotes.set(note, NoteMarkdown.parse(note.markdown))
+				return parsedNotes.get(note)
+			}
+			/** The block a note is named after: the first one with words. */
+			const titlePart = (parts) => parts.find((part) => NoteMarkdown.plain(part))
+
 			const noteTitleFromBlocks = (note) => {
+				const parts = partsOf(note)
+				if (parts) {
+					const title = titlePart(parts)
+					if (!title) return "Untitled"
+					return title.kind === "heading" ? NoteMarkdown.plain(title) : NoteMarkdown.plain(title).slice(0, 40)
+				}
 				const blocks = note.blocks || []
 				const title = blocks.find((b) => b.type === "TITLE" && b.markdown && String(b.markdown).trim())
 				if (title) return mdToPlainText(title.markdown)
@@ -325,6 +343,11 @@
 			// The app's thumbnail rule: only a photo that is the note's very first block
 			// (lowest position among top-level blocks) stands for the note.
 			const noteThumbnailURL = (note) => {
+				const parts = partsOf(note)
+				if (parts) {
+					const photo = parts[0]?.kind === "photos" ? parts[0].photos[0] : null
+					return photo && !photo.video ? resolveImageURL(photo.ref) : null
+				}
 				const first = (note.blocks || [])
 					.filter((b) => !b.parentId)
 					.sort((a, c) => (Number(a.position || 0) - Number(c.position || 0)) || String(a.id || "").localeCompare(String(c.id || "")))[0]
@@ -362,6 +385,11 @@
 			const TAG_RE = /(?<![\p{L}\p{N}_])#([\p{L}\p{N}_\-\p{So}\p{Sk}\p{Mn}\p{Mc}\p{Cf}]+)/gu
 
 			const notePreviewFromBlocks = (note) => {
+				const parts = partsOf(note)
+				if (parts) {
+					const title = titlePart(parts)
+					return parts.filter((part) => part !== title).map(NoteMarkdown.plain).find((text) => text.replace(TAG_RE, "").trim()) || ""
+				}
 				const blocks = (note.blocks || []).filter((b) => b.type !== "TITLE")
 				for (const b of blocks) {
 					if (b.type === "STOP") {
@@ -385,7 +413,7 @@
 			//   /                                    -> landing hub (LANDING_SHARE_ID)
 			// A search adds ?q= to the hub's own address, a tag is ?q=#tag.
 			const RESERVED_FIRST_SEGMENTS = new Set([
-				"p", "p.html", "index.html", "styles.css", "favicon.ico", "assets", "api"
+				"p", "p.html", "index.html", "styles.css", "note-markdown.js", "favicon.ico", "assets", "api"
 			])
 
 			const parseRoute = () => {
@@ -594,8 +622,8 @@
 				}))
 				for (const note of payload.notes || []) {
 					for (const tag of note.tags || []) state.knownTags.add(normalizedTagKey(tag))
-					for (const b of note.blocks || []) {
-						for (const m of String(b.markdown || "").matchAll(/\]\(konuq:\/\/note\/([^)\s/]+)\/*\)/gi)) {
+					for (const text of note.markdown != null ? [note.markdown] : (note.blocks || []).map((b) => b.markdown)) {
+						for (const m of String(text || "").matchAll(/\]\(konuq:\/\/note\/([^)\s/]+)\/*\)/gi)) {
 							if (m[1] === note.uuid) continue
 							const from = state.linkedFrom.get(m[1]) || new Set()
 							state.linkedFrom.set(m[1], from.add(note))
@@ -703,7 +731,9 @@
 				const cache = new Map()
 				return (note) => {
 					if (!cache.has(note.uuid)) {
-						cache.set(note.uuid, (note.blocks || [])
+						const parts = partsOf(note)
+						const title = parts && titlePart(parts)
+						cache.set(note.uuid, parts ? parts.filter((part) => part !== title).map(NoteMarkdown.plain).filter(Boolean).join(" ") : (note.blocks || [])
 							.filter((b) => b.type !== "TITLE" && b.type !== "STOP")
 							.map((b) => mdToPlainText(b.markdown)).filter(Boolean).join(" "))
 					}
@@ -1003,6 +1033,53 @@
 				return a
 			}
 
+			/** A link of a note: a place, the web, another note of this hub, or only its words. */
+			const renderLink = (label, url, words) => {
+				const chip = renderLocationChip(label, url)
+				if (chip) return chip
+				if (INLINE_SAFE_SCHEME.test(url)) {
+					const a = el("a", "mdLink")
+					a.href = url
+					a.target = "_blank"
+					a.rel = "noopener noreferrer"
+					a.append(words(false))
+					return a
+				}
+				// A note no collection here gathers, or an unknown scheme: the words only.
+				const target = INTERNAL_NOTE_SCHEME.test(url) && routeForNoteUuid(url.replace(INTERNAL_NOTE_SCHEME, "").replace(/\/+$/, ""))
+				if (!target) return words(true)
+				const a = linkTo(el("a", "mdLink"), target)
+				a.append(words(false))
+				return a
+			}
+
+			/** The words NoteMarkdown read, with their looks and links. */
+			const renderRuns = (runs, autoLink = true) => {
+				const frag = document.createDocumentFragment()
+				for (let i = 0; i < runs.length; i++) {
+					const run = runs[i]
+					if (run.link) {
+						let end = i
+						while (runs[end]?.link === run.link) end++
+						const label = runs.slice(i, end).map(({ link, ...rest }) => rest)
+						frag.append(renderLink(label.map((part) => part.text).join(""), run.link, (auto) => renderRuns(label, auto)))
+						i = end - 1
+						continue
+					}
+					let node = document.createDocumentFragment()
+					if (run.code) node.append(el("code", "mdCode", run.text))
+					else appendText(node, run.text, autoLink)
+					for (const [look, tag] of [["struck", "del"], ["italic", "em"], ["bold", "strong"]]) {
+						if (!run[look]) continue
+						const outer = document.createElement(tag)
+						outer.append(node)
+						node = outer
+					}
+					frag.append(node)
+				}
+				return frag
+			}
+
 			const renderInlineMarkdown = (text, autoLink = true) => {
 				const frag = document.createDocumentFragment()
 				let src = String(text ?? "")
@@ -1034,32 +1111,7 @@
 						const inner = tok.match(/^\[([^\]]*)\]\(([^)\s]+)\)$/)
 						const label = inner ? inner[1] : tok
 						const url = inner ? inner[2] : ""
-						const chip = url ? renderLocationChip(label, url) : null
-						if (chip) {
-							frag.appendChild(chip)
-						} else if (url && INLINE_SAFE_SCHEME.test(url)) {
-							const a = document.createElement("a")
-							a.className = "mdLink"
-							a.href = url
-							a.target = "_blank"
-							a.rel = "noopener noreferrer"
-							a.appendChild(renderInlineMarkdown(label, false))
-							frag.appendChild(a)
-						} else if (url && INTERNAL_NOTE_SCHEME.test(url)) {
-							const uuid = url.replace(INTERNAL_NOTE_SCHEME, "").replace(/\/+$/, "")
-							const target = routeForNoteUuid(uuid)
-							if (target) {
-								const a = linkTo(el("a", "mdLink"), target)
-								a.appendChild(renderInlineMarkdown(label, false))
-								frag.appendChild(a)
-							} else {
-								// Note not published in any collection here: label only.
-								frag.appendChild(renderInlineMarkdown(label))
-							}
-						} else {
-							// Unknown scheme: show the label text only.
-							frag.appendChild(renderInlineMarkdown(label))
-						}
+						frag.appendChild(url ? renderLink(label, url, (autoLink) => renderInlineMarkdown(label, autoLink)) : renderInlineMarkdown(label))
 					}
 					src = src.slice(idx + tok.length)
 				}
@@ -1081,6 +1133,55 @@
 				return { checked: m[2].toLowerCase() === "x", text: (m[1] || "") + m[3] }
 			}
 
+			const checkRow = (checked, words) => {
+				const row = el("div", `mdCheck${checked ? " checked" : ""}`)
+				const box = el("span", "mdCheckBox")
+				box.setAttribute("role", "checkbox")
+				box.setAttribute("aria-checked", String(checked))
+				box.tabIndex = 0
+				const label = el("span", "mdCheckLabel")
+				label.append(words)
+				row.append(box, label)
+				// Read-only site: toggling is local eye-candy, nothing persists.
+				const toggle = () => {
+					row.classList.toggle("checked")
+					box.setAttribute("aria-checked", String(row.classList.contains("checked")))
+				}
+				row.addEventListener("click", toggle)
+				box.addEventListener("keydown", (e) => {
+					if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle() }
+				})
+				return row
+			}
+
+			/** One block of a markdown note. Photos are drawn by the note view. */
+			const renderPart = (part) => {
+				if (part.kind === "divider") return el("hr", "divider")
+				if (part.kind === "code") return el("div", "block code", part.text)
+				if (part.kind === "table") {
+					const scroll = el("div", "tableScroll"), table = el("table", "noteTable")
+					part.rows.forEach((cells, row) => {
+						const line = table.insertRow()
+						for (const text of cells) {
+							const cell = el(row ? "td" : "th")
+							// Cells hold plain text, as in the app.
+							appendText(cell, text, true)
+							line.append(cell)
+						}
+					})
+					scroll.append(table)
+					return scroll
+				}
+				const block = el("div", part.kind === "heading" ? `block ${["title", "description", "h3", "h4", "h5", "h6"][part.level - 1]}` : `block ${part.kind}`)
+				if (part.kind === "heading") {
+					block.setAttribute("role", "heading")
+					block.setAttribute("aria-level", part.level)
+				} else if (part.level) block.style.marginLeft = `${part.level * 28}px`
+				if (part.kind === "numbered") block.dataset.number = `${part.number}.`
+				block.append(part.kind === "checkbox" ? checkRow(part.checked, renderRuns(part.runs)) : renderRuns(part.runs))
+				return block
+			}
+
 			const renderBlockMarkdown = (container, markdown) => {
 				const lines = String(markdown ?? "").split(/\r?\n/)
 				let list = null
@@ -1098,27 +1199,7 @@
 					const cm = checkboxMatch(line)
 					if (cm) {
 						closeList()
-						const row = document.createElement("div")
-						row.className = "mdCheck" + (cm.checked ? " checked" : "")
-						const box = document.createElement("span")
-						box.className = "mdCheckBox"
-						box.setAttribute("role", "checkbox")
-						box.setAttribute("aria-checked", cm.checked ? "true" : "false")
-						box.setAttribute("tabindex", "0")
-						const label = document.createElement("span")
-						label.className = "mdCheckLabel"
-						label.appendChild(renderInlineMarkdown(cm.text))
-						row.appendChild(box)
-						row.appendChild(label)
-						// Read-only site: toggling is local eye-candy, nothing persists.
-						const toggle = () => {
-							row.classList.toggle("checked")
-							box.setAttribute("aria-checked", row.classList.contains("checked") ? "true" : "false")
-						}
-						row.addEventListener("click", toggle)
-						box.addEventListener("keydown", (e) => {
-							if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle() }
-						})
+						const row = checkRow(cm.checked, renderInlineMarkdown(cm.text))
 						container.appendChild(row)
 						needBreak = false
 						continue
@@ -1283,6 +1364,7 @@
 					return style === "small" || style === "large" ? style : "medium"
 				}
 				const captionOf = (b) => String(b.markdown || "").trim()
+				const fillCaption = (cap, b) => b.isPlain ? appendText(cap, captionOf(b), true) : renderBlockMarkdown(cap, captionOf(b))
 				const renderMediaPage = (b, index, onTap) => {
 					const page = document.createElement("figure")
 					page.className = `mediaPage ${mediaSize(b)}`
@@ -1291,12 +1373,12 @@
 					img.decoding = "async"
 					img.src = resolveImageURL(b.mediaReference)
 					const caption = captionOf(b)
-					img.alt = caption ? mdToPlainText(caption) : ""
+					img.alt = b.isPlain ? caption : mdToPlainText(caption)
 					img.addEventListener("click", () => onTap(index))
 					page.appendChild(img)
 					const cap = document.createElement("figcaption")
 					cap.className = "mediaCaption"
-					if (caption) renderBlockMarkdown(cap, caption)
+					if (caption) fillCaption(cap, b)
 					page.appendChild(cap)
 					return page
 				}
@@ -1312,12 +1394,12 @@
 						img.src = resolveImageURL(b.mediaReference)
 						img.decoding = "async"
 						const caption = captionOf(b)
-						img.alt = caption ? mdToPlainText(caption) : ""
+						img.alt = b.isPlain ? caption : mdToPlainText(caption)
 						page.appendChild(img)
 						if (caption) {
 							const cap = document.createElement("figcaption")
 							cap.className = "lightboxCaption"
-							renderBlockMarkdown(cap, caption)
+							fillCaption(cap, b)
 							page.appendChild(cap)
 						}
 						track.appendChild(page)
@@ -1372,14 +1454,25 @@
 					box.tabIndex = -1
 					box.focus({ preventScroll: true })
 				}
-				const renderGallery = (items) => {
+				// `width` is the part of the text one photo takes in a markdown note, where photos
+				// keep their shape and a carousel takes the one of its first photo.
+				const renderGallery = (items, width = null) => {
 					const media = document.createElement("div")
 					media.className = items.length > 1 ? "media gallery" : "media"
+					if (width) {
+						media.classList.add("shaped")
+						media.style.setProperty("--part", width)
+					}
 					const track = document.createElement("div")
 					track.className = "galleryTrack"
 					const onTap = (index) => openLightbox(items, index)
 					items.forEach((b, i) => track.appendChild(renderMediaPage(b, i, onTap)))
 					media.appendChild(track)
+					const first = track.querySelector("img")
+					if (width) first.addEventListener("load", () => {
+						const shape = first.naturalHeight / Math.max(1, first.naturalWidth)
+						media.style.setProperty("--shape", Math.min(Math.max(shape, 0.3), items.length > 1 ? 1.25 : 1.6))
+					})
 					if (items.length <= 1) return media
 
 					const columns = () => Math.max(1, Math.min(2, Math.floor(track.clientWidth / 300)))
@@ -1391,7 +1484,8 @@
 						media.style.setProperty("--cols", String(cols))
 					}
 					const pageWidth = () => track.firstElementChild ? track.firstElementChild.getBoundingClientRect().width + 10 : track.clientWidth
-					const positions = () => Math.max(1, items.length - cols + 1)
+					const reach = () => track.scrollWidth - track.clientWidth
+					const positions = () => reach() > 2 ? Math.max(1, Math.ceil(reach() / pageWidth() - 0.25)) + 1 : 1
 
 					const dots = document.createElement("div")
 					dots.className = "galleryDots"
@@ -1410,7 +1504,7 @@
 						applyColumns()
 						const count = positions()
 						dots.style.display = count > 1 ? "" : "none"
-						const current = Math.min(count - 1, Math.round(track.scrollLeft / Math.max(1, pageWidth())))
+						const current = track.scrollLeft > reach() - 2 ? count - 1 : Math.min(count - 1, Math.round(track.scrollLeft / Math.max(1, pageWidth())))
 						dotEls.forEach((d, j) => {
 							d.style.display = j < count ? "" : "none"
 							d.classList.toggle("on", j === current)
@@ -1459,6 +1553,12 @@
 					reader.appendChild(div)
 				}
 				flushGallery()
+				for (const part of partsOf(note) || []) {
+					if (part.kind !== "photos") { reader.append(renderPart(part)); continue }
+					const shown = part.photos.filter((photo) => !photo.video && resolveImageURL(photo.ref))
+					if (shown.length) reader.append(renderGallery(shown.map((photo) => ({ mediaReference: photo.ref, markdown: photo.caption, isPlain: true })), part.width))
+					if (shown.length < part.photos.length) reader.append(el("div", "block", part.photos.some((photo) => photo.video) ? "Video not available on web" : "Photo not available on web"))
+				}
 
 				paper.append(reader)
 				column.append(paper)

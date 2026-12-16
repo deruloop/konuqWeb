@@ -658,6 +658,25 @@ a.tag:hover{text-decoration:underline;text-underline-offset:2px}
 }
 .block.toggle::before{content:"▸";position:absolute;left:5px;top:4px;color:var(--accent)}
 .block.checkbox{padding:4px 0}
+.block.numbered{padding:4px 0 4px 28px}
+.block.numbered::before{
+	content:attr(data-number);
+	position:absolute;
+	left:0;
+	min-width:22px;
+	text-align:right;
+	font-variant-numeric:tabular-nums;
+	color:var(--muted);
+}
+.block.quote{margin:6px 0;padding:4px 0 4px 18px;border-left:3px solid var(--accent);color:var(--muted)}
+.tableScroll{margin:14px 0;overflow-x:auto}
+.noteTable{min-width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--hairline);border-radius:14px;font-size:16px;line-height:1.45}
+.noteTable th,.noteTable td{min-width:90px;padding:9px 13px;text-align:left;vertical-align:top;white-space:pre-wrap;border:solid var(--hairline);border-width:0 1px 1px 0}
+.noteTable th{font-weight:600;background:color-mix(in srgb, var(--inset) 45%, transparent)}
+.noteTable th:first-child{border-top-left-radius:13px}
+.noteTable th:last-child{border-top-right-radius:13px}
+.noteTable tr > :last-child{border-right-width:0}
+.noteTable tr:last-child > *{border-bottom-width:0}
 
 .divider{height:1px;margin:22px 0;border:0;background:var(--hairline)}
 .mdLink{
@@ -735,6 +754,11 @@ a.tag:hover{text-decoration:underline;text-underline-offset:2px}
 .galleryTrack::-webkit-scrollbar{display:none}
 .mediaPage{flex:0 0 100%;min-width:0;margin:0;scroll-snap-align:start}
 .gallery .mediaPage{flex-basis:calc((100% - 10px * (var(--cols) - 1)) / var(--cols))}
+/* Photos of a markdown note: as wide as the writer made them, in their own shape. */
+.media.shaped{--part:1;--shape:.6667}
+.media.shaped .mediaPage{flex-basis:calc(((100% + 10px) * var(--part) - 10px * var(--cols)) / var(--cols))}
+.media.shaped:not(.gallery) .mediaPage{flex-basis:calc(100% * var(--part))}
+.media.shaped img{height:auto;aspect-ratio:1 / var(--shape)}
 .mediaCaption{padding:8px 8px 4px;text-align:center;font-size:15px;font-style:italic;color:var(--muted)}
 .mediaCaption:empty{padding:0}
 .galleryDots{display:flex;justify-content:center;gap:9px;padding:10px 0 6px}
