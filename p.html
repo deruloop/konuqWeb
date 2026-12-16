@@ -4,42 +4,51 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>Konuq Hub</title>
+		<meta name="description" content="A garden of notes, published with Konuq." />
+		<meta name="theme-color" content="#f7f0e0" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#141512" media="(prefers-color-scheme: dark)" />
+		<link rel="icon" type="image/png" href="/assets/konuq-64.png" />
+		<link rel="apple-touch-icon" href="/assets/konuq-180.png" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-		<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+		<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&display=swap" rel="stylesheet" />
 		<link rel="stylesheet" href="/styles.css" />
 	</head>
 	<body>
 		<div class="wrap">
-			<div class="topbar">
-				<div class="brand">
-					<div id="navBar" class="navBar" style="display:none">
-						<a id="backLink" class="backLink" href="#" style="display:none">← Back</a>
-						<a id="homeLink" class="backLink" href="#" style="display:none">Home</a>
-					</div>
-					<div class="kicker">Konuq</div>
-					<h1 id="hubTitle">Loading…</h1>
+			<header class="siteBar" id="siteBar" hidden>
+				<div class="masthead">
+					<h1 id="hubTitle"></h1>
+					<p id="hubMeta"></p>
 				</div>
-				<div class="actions">
-					<div class="pill" id="statusPill">Fetching</div>
+				<a class="siteName" id="homeLink" href="/"></a>
+				<nav class="collectionNav" id="collectionNav" aria-label="Collections"></nav>
+				<form class="search" id="search" role="search">
+					<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m12.8 12.8 4.2 4.2" /></svg>
+					<input id="searchInput" type="search" placeholder="Search notes" aria-label="Search notes" autocomplete="off" spellcheck="false" enterkeyhint="search" />
+				</form>
+			</header>
+
+			<main id="main" tabindex="-1">
+				<div class="loading" id="loading">Loading…</div>
+				<div id="home" hidden>
+					<div class="grid" id="grid"></div>
+					<section class="journal" id="journal" aria-labelledby="journalTitle">
+						<div class="journalHead"><h2 id="journalTitle">Lately tended</h2></div>
+						<div id="journalList"></div>
+						<div class="journalMore" id="journalMore"><button class="btn" id="journalAll" type="button"></button></div>
+					</section>
 				</div>
-			</div>
+				<div id="detail" hidden></div>
+			</main>
 
-			<div id="grid" class="grid" style="opacity:0;transform:translateY(4px);transition:opacity .22s ease, transform .22s ease"></div>
-			<div id="empty" class="empty" style="display:none"></div>
-
-			<div id="detail" class="detail" style="display:none">
-				<div class="detailHead">
-					<h2 id="detailTitle"></h2>
-					<div class="meta" id="detailMeta"></div>
-				</div>
-				<div id="detailBody" class="detailBody"></div>
-			</div>
-
-			<div class="footer">
-				<span>Made with</span>
-				<a class="footerLink" href="https://apps.apple.com/app/konuq/id6766824990" target="_blank" rel="noopener noreferrer">Konuq</a>
-			</div>
+			<footer class="footer" id="footer" hidden>
+				<span id="publishedAt"></span>
+				<a href="https://apps.apple.com/app/konuq/id6766824990" target="_blank" rel="noopener noreferrer">
+					<img src="/assets/konuq-64.png" alt="" width="28" height="28" />
+					<span>Made with <strong>Konuq</strong></span>
+				</a>
+			</footer>
 		</div>
 
 		<script>
@@ -55,33 +64,44 @@
 
 			// Turn a title into a URL-safe slug (accents stripped, lowercased, hyphenated).
 			const slugify = (s) => String(s || "")
-				.normalize("NFKD")
+				.normalize("NFD")
 				.toLowerCase()
 				.replace(/[^a-z0-9]+/g, "-")
 				.replace(/^-+|-+$/g, "")
 				.slice(0, 60) || "untitled"
 
-			const hubTitleEl = document.getElementById("hubTitle")
-			const statusPillEl = document.getElementById("statusPill")
-			const gridEl = document.getElementById("grid")
-			const emptyEl = document.getElementById("empty")
-			const detailEl = document.getElementById("detail")
-			const detailTitleEl = document.getElementById("detailTitle")
-			const detailMetaEl = document.getElementById("detailMeta")
-			const detailBodyEl = document.getElementById("detailBody")
-			const backLinkEl = document.getElementById("backLink")
-			const homeLinkEl = document.getElementById("homeLink")
-			const navBarEl = document.getElementById("navBar")
+			const byId = (id) => document.getElementById(id)
+			const siteBarEl = byId("siteBar")
+			const hubTitleEl = byId("hubTitle")
+			const hubMetaEl = byId("hubMeta")
+			const homeLinkEl = byId("homeLink")
+			const collectionNavEl = byId("collectionNav")
+			const searchInputEl = byId("searchInput")
+			const mainEl = byId("main")
+			const loadingEl = byId("loading")
+			const homeEl = byId("home")
+			const gridEl = byId("grid")
+			const journalListEl = byId("journalList")
+			const journalAllEl = byId("journalAll")
+			const detailEl = byId("detail")
+
+			/** A small element with a class and, optionally, its text. */
+			const el = (tag, className = "", text = null) => {
+				const node = document.createElement(tag)
+				if (className) node.className = className
+				if (text != null) node.textContent = text
+				return node
+			}
 
 			const state = {
 				payload: null,
 				shareId: null,
 				hubSlug: null,
-				selectedCollectionId: null,
-				selectedNoteUuid: null,
 				collectionSlugById: {},
 				collectionIdBySlug: {},
-				noteSlugCache: {}
+				noteSlugCache: {},
+				knownTags: new Set(),
+				linkedFrom: new Map()
 			}
 
 			const normalizedTagKey = (raw) => {
@@ -97,32 +117,50 @@
 			// hour, and a republished hub must show up right away.
 			const payloadURL = (shareId) => `${storagePublicURL(shareId, "payload.json")}?v=${Date.now()}`
 
-			const COLOR_ASSET_TO_CSS_VAR = {
-				appAccentColor: "--accent",
-				tag1Color: "--tag1",
-				tag2Color: "--tag2",
-				tag3Color: "--tag3",
-				tag4Color: "--tag4",
-				tag5Color: "--tag5",
-				tag6Color: "--tag6",
-				allTagColor: "--tagAll"
+			// The app names a tile's color after a tag color; the number picks the shade.
+			const tileTone = (raw) => (/^tag([1-6])Color$/.exec(String(raw || "")) || [])[1] || null
+
+			/** Paints a collection's photo or color on its tile and on its page's banner. */
+			const paintCollection = (node, c) => {
+				const isMedia = c.backgroundValue && String(c.backgroundValue).startsWith("media:")
+				const photoURL = c.backgroundKind === "image" && isMedia ? resolveImageURL(c.backgroundValue) : null
+				if (photoURL) {
+					node.classList.add("hasPhoto")
+					const photo = el("div", "photo")
+					photo.style.backgroundImage = `url("${photoURL}")`
+					node.prepend(photo)
+					return
+				}
+				if (c.backgroundKind !== "color" || !c.backgroundValue) return
+				const raw = String(c.backgroundValue).trim()
+				const tone = tileTone(raw)
+				if (tone) {
+					node.style.setProperty("--tileColor", `var(--tile${tone})`)
+					node.style.setProperty("--tileText", `var(--tileText${tone})`)
+				} else if (raw === "appAccentColor") {
+					node.style.setProperty("--tileColor", "var(--accentFill)")
+					node.style.setProperty("--tileText", "#fff")
+					node.style.color = "#fff"
+				} else if (/^(#|rgba?\(|hsl\()/.test(raw)) {
+					node.style.setProperty("--tileColor", raw)
+				}
 			}
 
-			const resolveColorValue = (raw) => {
-				if (!raw) return null
-				const v = String(raw).trim()
-				if (!v) return null
-				if (v.startsWith("#") || v.startsWith("rgb(") || v.startsWith("rgba(") || v.startsWith("hsl(")) return v
-				const cssVar = COLOR_ASSET_TO_CSS_VAR[v]
-				return cssVar ? `var(${cssVar})` : null
-			}
-
-			const computeColumnCount = (width, spacing) => {
-				const minColumns = 4
-				const maxColumns = 10
-				const idealCellSize = 110
-				const raw = Math.floor((width + spacing) / (idealCellSize + spacing))
-				return Math.max(minColumns, Math.min(raw, maxColumns))
+			// Columns that fit the width and leave the fewest holes: a mosaic that stops
+			// short of the page's edge looks like something is missing.
+			const bestColumnCount = (tiles, width, spacing) => {
+				const ideal = Math.max(4, Math.min(10, Math.floor((width + spacing) / (110 + spacing))))
+				let best = { cols: ideal, score: Infinity }
+				for (let cols = 4; cols <= ideal; cols++) {
+					const cell = (width - spacing * (cols - 1)) / cols
+					if (cell > 200 && cols < ideal) continue
+					const placed = placeTiles(tiles, cols)
+					const rows = Math.max(...placed.map((p) => p.row + p.h - 1), 1)
+					const filled = placed.reduce((sum, p) => sum + p.w * p.h, 0)
+					const score = 1 - filled / (rows * cols) + 0.03 * (ideal - cols)
+					if (score < best.score) best = { cols, score }
+				}
+				return best.cols
 			}
 
 			const placeTiles = (tiles, cols) => {
@@ -178,129 +216,81 @@
 				return storagePublicURL(state.shareId, rel)
 			}
 
-			const renderEmpty = (title, message) => {
-				hubTitleEl.textContent = title
-				statusPillEl.textContent = "Not available"
-				gridEl.style.display = "none"
-				emptyEl.style.display = "block"
-				emptyEl.innerHTML = ""
-				const strong = document.createElement("strong")
-				strong.textContent = title
-				const d = document.createElement("div")
-				d.style.marginTop = "10px"
-				d.textContent = message
-				emptyEl.appendChild(strong)
-				emptyEl.appendChild(d)
+			const showMessage = (title, message) => {
+				loadingEl.hidden = true
+				homeEl.hidden = true
+				detailEl.hidden = false
+				const box = el("div", "empty view")
+				const icon = el("img")
+				icon.src = "/assets/konuq-180.png"
+				icon.alt = ""
+				box.append(icon, el("h1", "", title), el("p", "", message))
+				detailEl.replaceChildren(box)
+				byId("footer").hidden = false
 			}
 
-			const tileTagList = (tags) => {
-				const list = (tags || []).map(normalizedTagKey).filter(Boolean)
-				return list.slice(0, 6)
-			}
+			const sortedCollections = () => (state.payload?.collections || []).slice()
+				.sort((a, b) => Number(a.position || 0) - Number(b.position || 0))
+
+			const countText = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 			const renderGrid = () => {
-				const payload = state.payload
-				if (!payload) return
-				hubTitleEl.textContent = payload.hub?.title || "Konuq Hub"
-				statusPillEl.textContent = "Public"
+				const tiles = sortedCollections()
 
-				const tiles = (payload.collections || [])
-					.slice()
-					.sort((a, b) => Number(a.position || 0) - Number(b.position || 0))
-
-				const updateColumns = () => {
-					const style = getComputedStyle(gridEl)
-					const spacing = Number.parseFloat(style.columnGap || style.gap || "14") || 14
-					const cols = computeColumnCount(gridEl.clientWidth, spacing)
-					gridEl.style.setProperty("--cols", String(cols))
-					const cell = Math.max(0, Math.floor((gridEl.clientWidth - spacing * (cols - 1)) / cols))
-					gridEl.style.setProperty("--row", `${cell}px`)
-					const placements = placeTiles(tiles, cols)
-					for (const p of placements) {
-						const el = gridEl.querySelector(`[data-tile-id="${p.id}"]`)
-						if (!el) continue
-						el.style.gridColumn = `${p.col} / span ${p.w}`
-						el.style.gridRow = `${p.row} / span ${p.h}`
+				const fitSmallTitles = () => {
+					for (const tile of gridEl.querySelectorAll(".tile1x1")) {
+						const content = tile.querySelector(".tileContent")
+						const h2 = tile.querySelector("h2")
+						const room = content.clientHeight - h2.offsetTop - 10
+						if (room <= 0) continue
+						for (let size = 15; size >= 10; size--) {
+							h2.style.fontSize = `${size}px`
+							if (h2.scrollHeight <= room) break
+						}
 					}
 				}
 
-				gridEl.innerHTML = ""
-				for (const c of tiles) {
-					const tile = document.createElement("div")
-					tile.className = "tile"
-					tile.dataset.tileId = c.id
-
-					const bgUrl = c.backgroundValue && String(c.backgroundValue).startsWith("media:") ? resolveImageURL(c.backgroundValue) : null
-					const isImage = c.backgroundKind === "image" && !!bgUrl
-					if (!isImage) tile.classList.add("noImage")
-
-					if (isImage) {
-						const bg = document.createElement("div")
-						bg.className = "tileBg"
-						bg.style.backgroundImage = `url("${bgUrl}")`
-						tile.appendChild(bg)
-					} else if (c.backgroundKind === "color" && c.backgroundValue) {
-						const v = resolveColorValue(c.backgroundValue) ?? "var(--tag3)"
-						tile.style.background = v
+				let laidOutWidth = 0
+				const updateColumns = () => {
+					const width = gridEl.clientWidth
+					if (!width || width === laidOutWidth) return
+					laidOutWidth = width
+					const spacing = Number.parseFloat(getComputedStyle(gridEl).columnGap) || 14
+					const cols = bestColumnCount(tiles, width, spacing)
+					gridEl.style.setProperty("--cols", String(cols))
+					gridEl.style.setProperty("--row", `${Math.floor((width - spacing * (cols - 1)) / cols)}px`)
+					for (const p of placeTiles(tiles, cols)) {
+						const tile = gridEl.querySelector(`[data-tile-id="${CSS.escape(p.id)}"]`)
+						if (!tile) continue
+						tile.style.gridColumn = `${p.col} / span ${p.w}`
+						tile.style.gridRow = `${p.row} / span ${p.h}`
 					}
+					fitSmallTitles()
+				}
 
-					const content = document.createElement("div")
-					content.className = "tileContent"
-					const header = document.createElement("div")
-					header.className = "tileHeader"
-					const emoji = document.createElement("div")
-					emoji.className = "emoji"
-					emoji.textContent = c.emoji || "📌"
-					const titleWrap = document.createElement("div")
-					titleWrap.className = "tileTitle"
-					const h2 = document.createElement("h2")
-					h2.textContent = c.showTitle === false ? "" : (c.title || "")
-					titleWrap.appendChild(h2)
-					header.appendChild(emoji)
-					header.appendChild(titleWrap)
-
-					content.appendChild(header)
-					
+				gridEl.replaceChildren()
+				for (const c of tiles) {
+					const tile = el("a", "tile")
+					tile.dataset.tileId = c.id
 					const spanRows = Math.max(1, Number(c.spanRows || 1))
 					const spanColumns = Math.max(1, Number(c.spanColumns || 1))
-					const is1x1 = spanRows === 1 && spanColumns === 1
-					if (is1x1) tile.classList.add("tile1x1")
-					if (spanRows > 1) {
-						const count = notesForCollection(c).length
-						const countEl = document.createElement("div")
-						countEl.className = "tileCount"
-						countEl.textContent = `${count} ${count === 1 ? "note" : "notes"}`
-						content.appendChild(countEl)
-					}
-					tile.appendChild(content)
+					if (spanRows === 1 && spanColumns === 1) tile.classList.add("tile1x1")
 
-					tile.addEventListener("click", () => navigate({ collectionId: c.id }))
-					gridEl.appendChild(tile)
-
-					if (is1x1) {
-						requestAnimationFrame(() => {
-							const maxHeight = content.clientHeight - emoji.offsetHeight - 8
-							if (maxHeight <= 0) return
-							let size = 14
-							h2.style.display = "block"
-							h2.style.whiteSpace = "normal"
-							h2.style.overflow = "hidden"
-							h2.style.webkitLineClamp = "unset"
-							h2.style.webkitBoxOrient = "unset"
-							while (size >= 10) {
-								h2.style.fontSize = `${size}px`
-								if (h2.scrollHeight <= maxHeight) break
-								size -= 1
-							}
-						})
-					}
+					const content = el("div", "tileContent")
+					const header = el("div", "tileHeader")
+					const titleWrap = el("div", "tileTitle")
+					titleWrap.append(el("h2", "", c.showTitle === false ? "" : (c.title || "")))
+					header.append(el("div", "emoji", c.emoji || "📌"), titleWrap)
+					content.append(header)
+					if (spanRows > 1) content.append(el("div", "tileCount", countText(notesForCollection(c).length, "note", "notes")))
+					tile.append(content)
+					paintCollection(tile, c)
+					if (c.showTitle === false) tile.setAttribute("aria-label", c.title || "Collection")
+					linkTo(tile, { collectionId: c.id })
+					gridEl.append(tile)
 				}
-
-				const ro = new ResizeObserver(() => updateColumns())
-				ro.observe(gridEl)
+				new ResizeObserver(updateColumns).observe(gridEl)
 				updateColumns()
-				gridEl.style.opacity = "1"
-				gridEl.style.transform = "translateY(0px)"
 			}
 
 			const notesForCollection = (collection) => {
@@ -344,26 +334,32 @@
 				return resolveImageURL(ref)
 			}
 
-			// A stable tone per tag from the six tag colours, so a tag keeps its chip colour.
+			// The same six colors as the app, picked from the name with the same hash (FNV-1a),
+			// so a tag looks alike on the phone and here. A color chosen by hand in the app
+			// is not part of what gets published.
 			const tagTone = (tag) => {
-				let h = 0
-				for (const ch of String(tag)) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+				let h = 2166136261
+				for (const byte of new TextEncoder().encode(String(tag))) h = Math.imul(h ^ byte, 16777619) >>> 0
 				return (h % 6) + 1
 			}
 
-			// The app's card date: relative while recent, then a short date.
-			const formatNoteDate = (ms) => {
+			/** A tag that opens every note carrying it. */
+			const tagLink = (tag, text = tag) => linkTo(el("a", `tag tone${tagTone(normalizedTagKey(tag))}`, text), { query: `#${normalizedTagKey(tag)}` })
+
+			const DAY = 86400000
+			const formatDate = (ms, { full = false } = {}) => {
 				const n = Number(ms || 0)
 				if (!n) return ""
-				const date = new Date(n)
-				const seconds = (Date.now() - n) / 1000
-				if (seconds < 60) return "Just now"
-				if (seconds < 3600) return `${Math.max(1, Math.floor(seconds / 60))}m ago`
-				if (seconds < 86400) return `${Math.max(1, Math.floor(seconds / 3600))}h ago`
-				const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1)
-				if (date.toDateString() === yesterday.toDateString()) return "Yesterday"
-				return date.toLocaleDateString(undefined, { day: "2-digit", month: "2-digit", year: "numeric" })
+				const date = new Date(n), now = new Date()
+				const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(n).setHours(0, 0, 0, 0)) / DAY)
+				if (!full && days === 0) return "Today"
+				if (!full && days === 1) return "Yesterday"
+				const year = full || date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}
+				return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...year })
 			}
+
+			// A tag inside the text, with the editor's own rule for what makes one.
+			const TAG_RE = /(?<![\p{L}\p{N}_])#([\p{L}\p{N}_\-\p{So}\p{Sk}\p{Mn}\p{Mc}\p{Cf}]+)/gu
 
 			const notePreviewFromBlocks = (note) => {
 				const blocks = (note.blocks || []).filter((b) => b.type !== "TITLE")
@@ -373,7 +369,9 @@
 						const txt = s ? [s.title, s.address].filter(Boolean).join(" — ") : ""
 						if (txt) return txt
 					} else if (b.markdown && String(b.markdown).trim()) {
-						return mdToPlainText(b.markdown)
+						const text = mdToPlainText(b.markdown)
+						// A line of tags alone says nothing about the note.
+						if (text.replace(TAG_RE, "").trim()) return text
 					}
 				}
 				return ""
@@ -385,11 +383,17 @@
 			//   /p/<shareId>[/c/<id>[/n/<uuid>]]     legacy, still supported
 			//   ?shareId=&c=&n=                      local testing
 			//   /                                    -> landing hub (LANDING_SHARE_ID)
+			// A search adds ?q= to the hub's own address, a tag is ?q=#tag.
 			const RESERVED_FIRST_SEGMENTS = new Set([
 				"p", "p.html", "index.html", "styles.css", "favicon.ico", "assets", "api"
 			])
 
 			const parseRoute = () => {
+				const query = (new URLSearchParams(window.location.search).get("q") || "").trim()
+				return { ...parsePath(), query: query || null }
+			}
+
+			const parsePath = () => {
 				const parts = window.location.pathname.split("/").filter(Boolean)
 				const pIndex = parts.indexOf("p")
 				if (pIndex !== -1) {
@@ -480,6 +484,7 @@
 
 			// Turn a parsed route's segments into concrete ids using the loaded payload.
 			const resolveRouteSegments = (route) => {
+				if (route.query) return { query: route.query }
 				if (route.mode === "slug") {
 					const collectionId = route.collectionSlug ? (state.collectionIdBySlug[route.collectionSlug] || null) : null
 					let noteUuid = null
@@ -492,7 +497,13 @@
 				return { collectionId: route.collectionId || null, noteUuid: route.noteUuid || null }
 			}
 
-			const buildRouteURL = ({ collectionId = null, noteUuid = null } = {}) => {
+			const buildRouteURL = ({ collectionId = null, noteUuid = null, query = null } = {}) => {
+				if (!query) return buildPathURL({ collectionId, noteUuid })
+				const home = buildPathURL({})
+				return `${home}${home.includes("?") ? "&" : "?"}q=${encodeURIComponent(query)}`
+			}
+
+			const buildPathURL = ({ collectionId = null, noteUuid = null } = {}) => {
 				const sid = state.shareId
 				// Pretty slug URLs when we know the hub's public slug.
 				if (state.hubSlug) {
@@ -526,167 +537,318 @@
 				return `${window.location.pathname}?${q.toString()}`
 			}
 
+			// Back and forward return to the same place on the page, not to its top.
+			history.scrollRestoration = "manual"
+
 			const navigate = (target, { push = true } = {}) => {
-				const t = { collectionId: target.collectionId || null, noteUuid: target.noteUuid || null }
-				if (push) history.pushState(t, "", buildRouteURL(t))
-				renderRoute(t)
-			}
-
-			// Configure the header nav: an optional "back" button and an optional
-			// "Home" button (Home always jumps to the hub grid).
-			const setNav = ({ back = null, home = false } = {}) => {
-				let anyShown = false
-				if (back) {
-					backLinkEl.style.display = "inline-flex"
-					backLinkEl.textContent = back.label || "← Back"
-					backLinkEl.href = buildRouteURL(back.target)
-					backLinkEl.onclick = (e) => { e.preventDefault(); navigate(back.target) }
-					anyShown = true
+				const url = buildRouteURL(target)
+				if (push) {
+					history.replaceState({ ...history.state, scroll: window.scrollY }, "")
+					history.pushState({}, "", url)
 				} else {
-					backLinkEl.style.display = "none"
-					backLinkEl.onclick = null
+					history.replaceState({}, "", url)
 				}
-				if (home) {
-					homeLinkEl.style.display = "inline-flex"
-					homeLinkEl.textContent = "Home"
-					homeLinkEl.href = buildRouteURL({})
-					homeLinkEl.onclick = (e) => { e.preventDefault(); navigate({}) }
-					anyShown = true
-				} else {
-					homeLinkEl.style.display = "none"
-					homeLinkEl.onclick = null
-				}
-				navBarEl.style.display = anyShown ? "flex" : "none"
-			}
-
-			const showHub = () => {
-				detailEl.style.display = "none"
-				emptyEl.style.display = "none"
-				gridEl.style.display = ""
-			}
-			const showDetail = () => {
-				gridEl.style.display = "none"
-				emptyEl.style.display = "none"
-				detailEl.style.display = "block"
-			}
-
-			let gridBuilt = false
-			const renderHubView = () => {
-				const payload = state.payload
-				setNav({})
-				showHub()
-				hubTitleEl.style.display = ""
-				hubTitleEl.textContent = payload?.hub?.title || "Konuq Hub"
-				statusPillEl.textContent = "Public"
-				document.title = payload?.hub?.title ? `${payload.hub.title} · Konuq` : "Konuq Hub"
-				if (!gridBuilt) { renderGrid(); gridBuilt = true }
+				renderRoute(target)
 				window.scrollTo(0, 0)
+				if (document.activeElement !== searchInputEl) mainEl.focus({ preventScroll: true })
 			}
 
-			const renderCollectionView = (collectionId) => {
-				const payload = state.payload
-				const collection = (payload?.collections || []).find((c) => c.id === collectionId)
-				if (!collection) { renderHubView(); return }
-				state.selectedCollectionId = collectionId
-				state.selectedNoteUuid = null
-				showDetail()
-				setNav({ home: true })
-				hubTitleEl.style.display = "none"
-				const title = `${collection.emoji || "📌"} ${collection.title || ""}`.trim()
-				detailTitleEl.textContent = title
-				const tags = (collection.tags || []).map(normalizedTagKey).filter(Boolean).map((t) => `#${t}`)
-				detailMetaEl.textContent = tags.join("  ")
-				document.title = `${collection.title || "Collection"} · Konuq`
-				detailBodyEl.innerHTML = ""
+			/** Makes an anchor a real link that opens in place; ⌘-click still opens a tab. */
+			const linkTo = (anchor, target) => {
+				anchor.href = buildRouteURL(target)
+				anchor.addEventListener("click", (e) => {
+					if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+					e.preventDefault()
+					navigate(target)
+				})
+				return anchor
+			}
 
-				const notes = notesForCollection(collection)
+			const collectionById = (id) => (state.payload?.collections || []).find((c) => c.id === id)
+			const collectionLabel = (c) => {
+				const label = el("span", "collectionLabel")
+				const emoji = el("span", "", c.emoji || "📌")
+				emoji.setAttribute("aria-hidden", "true")
+				label.append(emoji, el("span", "", c.title || "Untitled"))
+				return label
+			}
+			const byTended = (a, b) => Number(b.lastEditingDate || 0) - Number(a.lastEditingDate || 0)
+			const notesOf = (collection) => notesForCollection(collection).slice().sort(byTended)
+
+			// What the header, the journal and the links between notes need, once per hub.
+			const prepareHub = () => {
+				const payload = state.payload
+				const title = payload.hub?.title || "Konuq Hub"
+				hubTitleEl.textContent = title
+				homeLinkEl.textContent = title
+				linkTo(homeLinkEl, {})
+				hubMetaEl.textContent = [
+					countText((payload.collections || []).length, "collection", "collections"),
+					countText((payload.notes || []).length, "note", "notes")
+				].join(" · ")
+				collectionNavEl.replaceChildren(...sortedCollections().map((c) => {
+					const chip = linkTo(el("a", "navChip"), { collectionId: c.id })
+					chip.dataset.collectionId = c.id
+					chip.append(collectionLabel(c))
+					return chip
+				}))
+				for (const note of payload.notes || []) {
+					for (const tag of note.tags || []) state.knownTags.add(normalizedTagKey(tag))
+					for (const b of note.blocks || []) {
+						for (const m of String(b.markdown || "").matchAll(/\]\(konuq:\/\/note\/([^)\s/]+)\/*\)/gi)) {
+							if (m[1] === note.uuid) continue
+							const from = state.linkedFrom.get(m[1]) || new Set()
+							state.linkedFrom.set(m[1], from.add(note))
+						}
+					}
+				}
+				if (payload.publishedAtMs) byId("publishedAt").textContent = `Updated ${formatDate(payload.publishedAtMs, { full: true })}`
+				siteBarEl.hidden = false
+				byId("footer").hidden = false
+			}
+
+			const setHeader = (mode, collectionId = null) => {
+				document.body.dataset.header = mode
+				for (const chip of collectionNavEl.children) {
+					const isCurrent = chip.dataset.collectionId === collectionId
+					if (isCurrent) chip.setAttribute("aria-current", "true")
+					else chip.removeAttribute("aria-current")
+					// The chosen one sits in the middle of the row, or as near to it as the row allows.
+					if (isCurrent) collectionNavEl.scrollTo({ left: chip.offsetLeft - collectionNavEl.offsetLeft - (collectionNavEl.clientWidth - chip.offsetWidth) / 2 })
+				}
+				updateNavFades()
+			}
+
+			// The row of collections fades out on the side where there is more of it.
+			const updateNavFades = () => {
+				const { scrollLeft, scrollWidth, clientWidth } = collectionNavEl
+				collectionNavEl.style.setProperty("--fadeLeft", scrollLeft > 2 ? "32px" : "0px")
+				collectionNavEl.style.setProperty("--fadeRight", scrollLeft + clientWidth < scrollWidth - 2 ? "32px" : "0px")
+			}
+			collectionNavEl.addEventListener("scroll", updateNavFades, { passive: true })
+			new ResizeObserver(updateNavFades).observe(collectionNavEl)
+
+			/** Puts a view on screen; with none, the hub's home. */
+			const show = (view = null) => {
+				loadingEl.hidden = true
+				homeEl.hidden = !!view
+				detailEl.hidden = !view
+				detailEl.replaceChildren(...(view ? [view] : []))
+			}
+
+			// ---- Lists of notes ----
+			const noteRow = (note, { preview = notePreviewFromBlocks(note), mark = "" } = {}) => {
+				const target = routeForNoteUuid(note.uuid)
+				const row = linkTo(el("a", "row"), target)
+				const main = el("div", "rowMain")
+				const title = el("div", "rowTitle")
+				appendMarked(title, noteTitleFromBlocks(note), mark)
+				main.append(title)
+				if (preview) {
+					const p = el("div", "rowPreview")
+					appendMarked(p, preview, mark)
+					main.append(p)
+				}
+				const collection = collectionById(target.collectionId)
+				const place = el("div", "rowPlace")
+				if (collection) place.append(collectionLabel(collection))
+				row.append(el("div", "rowDate", formatDate(note.lastEditingDate)), main, place)
+				return row
+			}
+
+			const JOURNAL_FIRST = 10
+			const renderJournal = (all = false) => {
+				const notes = (state.payload.notes || []).filter((n) => routeForNoteUuid(n.uuid)).sort(byTended)
+				byId("journal").hidden = notes.length === 0
+				// One more than the limit is shown rather than hidden behind a button.
+				const shown = all || notes.length <= JOURNAL_FIRST + 2 ? notes : notes.slice(0, JOURNAL_FIRST)
+				byId("journalMore").hidden = shown.length === notes.length
+				journalAllEl.textContent = `Show all ${notes.length} notes`
+				const months = []
+				for (const note of shown) {
+					const date = new Date(Number(note.lastEditingDate || note.creationDate || 0))
+					const key = `${date.getFullYear()}-${date.getMonth()}`
+					if (months.at(-1)?.key !== key) months.push({ key, date, notes: [] })
+					months.at(-1).notes.push(note)
+				}
+				journalListEl.replaceChildren(...months.map(({ date, notes }) => {
+					const month = el("div", "month")
+					const name = el("h3", "monthName", date.toLocaleDateString("en-GB", { month: "long" }))
+					name.append(" ", el("span", "", String(date.getFullYear())))
+					const rows = el("div", "rows")
+					rows.append(...notes.map((n) => noteRow(n)))
+					month.append(name, rows)
+					return month
+				}))
+			}
+			journalAllEl.addEventListener("click", () => {
+				renderJournal(true)
+				journalListEl.querySelectorAll(".row")[JOURNAL_FIRST]?.focus({ preventScroll: true })
+			})
+
+			let homeBuilt = false
+			const renderHubView = () => {
+				setHeader("home")
+				document.title = state.payload.hub?.title ? `${state.payload.hub.title} · Konuq` : "Konuq Hub"
+				show()
+				if (homeBuilt) return
+				homeBuilt = true
+				renderGrid()
+				renderJournal()
+			}
+
+			// ---- Search ----
+			const fold = (text) => String(text || "").normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase()
+			const searchText = (() => {
+				const cache = new Map()
+				return (note) => {
+					if (!cache.has(note.uuid)) {
+						cache.set(note.uuid, (note.blocks || [])
+							.filter((b) => b.type !== "TITLE" && b.type !== "STOP")
+							.map((b) => mdToPlainText(b.markdown)).filter(Boolean).join(" "))
+					}
+					return cache.get(note.uuid)
+				}
+			})()
+
+			/** Text with the first match highlighted. */
+			const appendMarked = (node, text, term) => {
+				// Folding can change the length of a text; then it is shown without a mark.
+				const at = term && fold(text).length === text.length ? fold(text).indexOf(fold(term)) : -1
+				if (at < 0) { node.append(text); return }
+				node.append(text.slice(0, at), el("mark", "", text.slice(at, at + term.length)), text.slice(at + term.length))
+			}
+
+			const snippet = (text, term) => {
+				const at = fold(text).indexOf(fold(term))
+				if (at < 50) return text.slice(0, 240)
+				const start = text.indexOf(" ", at - 40) + 1
+				return `… ${text.slice(Math.min(start, at), at + 200)}`
+			}
+
+			const renderResults = (query) => {
+				// The header stays as it was, so the field doesn't move while typing.
+				if (!document.body.dataset.header) setHeader("home")
+				if (document.body.dataset.header !== "home") setHeader("compact")
+				if (document.activeElement !== searchInputEl) searchInputEl.value = query
+				const tag = query.startsWith("#") ? normalizedTagKey(query) : null
+				const notes = (state.payload.notes || []).filter((n) => routeForNoteUuid(n.uuid)).sort(byTended)
+				const found = tag
+					? notes.filter((n) => (n.tags || []).some((t) => normalizedTagKey(t) === tag))
+					: notes.filter((n) => fold(`${noteTitleFromBlocks(n)} ${searchText(n)}`).includes(fold(query)))
+				const view = el("div")
+				const head = el("div", "resultsHead")
+				head.append(el("h1", "", tag ? `#${tag}` : `“${query}”`), el("p", "", found.length ? countText(found.length, "note", "notes") : "No notes found."))
+				head.lastChild.setAttribute("role", "status")
+				view.append(head)
+				if (found.length) {
+					const rows = el("div", "rows")
+					rows.append(...found.map((n) => tag ? noteRow(n) : noteRow(n, {
+						mark: query,
+						preview: fold(searchText(n)).includes(fold(query)) ? snippet(searchText(n), query) : notePreviewFromBlocks(n)
+					})))
+					view.append(rows)
+				}
+				document.title = `${query} · Konuq`
+				show(view)
+			}
+
+			// Typing opens the results; emptying the field goes back to where it started.
+			let beforeSearch = null
+			searchInputEl.addEventListener("input", () => {
+				const query = searchInputEl.value.trim()
+				const current = resolveRouteSegments(parseRoute())
+				if (query) {
+					if (!current.query) beforeSearch = current
+					navigate({ query }, { push: !current.query })
+				} else if (current.query) {
+					navigate(beforeSearch || {}, { push: false })
+				}
+			})
+			byId("search").addEventListener("submit", (e) => { e.preventDefault(); searchInputEl.blur() })
+			document.addEventListener("keydown", (e) => {
+				if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || document.querySelector(".lightbox")) return
+				if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || "")) return
+				e.preventDefault()
+				searchInputEl.focus()
+			})
+
+			// ---- Collection ----
+			const renderCollectionView = (collectionId) => {
+				const collection = collectionById(collectionId)
+				if (!collection) { renderHubView(); return }
+				setHeader("compact", collectionId)
+				document.title = `${collection.title || "Collection"} · Konuq`
+				const notes = notesOf(collection)
+				const view = el("div", "view")
+
+				const banner = el("header", "banner")
+				const text = el("div", "bannerText")
+				text.append(el("div", "bannerEmoji", collection.emoji || "📌"), el("h1", "", collection.title || "Untitled"), el("div", "bannerCount", countText(notes.length, "note", "notes")))
+				banner.append(text)
+				const collectionTags = (collection.tags || []).map(normalizedTagKey).filter(Boolean)
+				if (collectionTags.length) {
+					const tags = el("div", "tags")
+					tags.append(...collectionTags.map((t) => tagLink(t, `#${t}`)))
+					banner.append(tags)
+				}
+				paintCollection(banner, collection)
+				view.append(banner)
+
 				if (!notes.length) {
-					const empty = document.createElement("div")
-					empty.className = "empty"
-					const strong = document.createElement("strong")
-					strong.textContent = "No notes"
-					const d = document.createElement("div")
-					d.style.marginTop = "10px"
-					d.textContent = "This collection has no matching notes in the published hub."
-					empty.appendChild(strong)
-					empty.appendChild(d)
-					detailBodyEl.appendChild(empty)
-					window.scrollTo(0, 0)
+					const empty = el("div", "empty")
+					empty.append(el("h1", "", "Nothing planted yet"), el("p", "", "This collection has no notes in the published hub."))
+					view.append(empty)
+					show(view)
 					return
 				}
 
 				// The collection's layout, chosen in the app: list (photo on the right),
-				// cover (photo large on top), grid (two per row) or compact (slim rows).
+				// cover (photo large on top), grid (small tiles) or compact (slim rows).
 				const layout = ["list", "cover", "poster", "grid", "compact"].includes(collection.layout) ? collection.layout : "list"
-				const cards = document.createElement("div")
-				cards.className = `noteCards layout-${layout}`
-				for (const n of notes) {
-					const card = document.createElement("div")
-					card.className = "noteCard"
-					const thumbURL = noteThumbnailURL(n)
-					// Poster needs a photo to sit on; without one the card falls back to list.
-					if (layout === "poster") card.className = thumbURL ? "noteCard noteCardPoster" : "noteCard noteCardListFallback"
-					if (thumbURL && layout !== "list") {
-						const img = document.createElement("img")
-						img.className = "noteCardPhoto"
-						img.loading = "lazy"
-						img.decoding = "async"
-						img.src = thumbURL
-						img.alt = ""
-						card.appendChild(img)
-					} else if (layout === "grid" || layout === "cover") {
-						// Keeps every card the same height, photo or not, as the app does.
-						const slot = document.createElement("div")
-						slot.className = "noteCardPhoto noteCardPhotoEmpty"
-						card.appendChild(slot)
-					}
-					const text = document.createElement("div")
-					text.className = "noteCardText"
-					const h = document.createElement("div")
-					h.className = "noteCardTitle"
-					h.textContent = noteTitleFromBlocks(n)
-					text.appendChild(h)
-					if (layout === "list" || layout === "cover" || layout === "poster") {
-						const p = document.createElement("p")
-						p.className = "noteCardPreview"
-						p.textContent = notePreviewFromBlocks(n)
-						text.appendChild(p)
-						// Tag chips, as on the app's cards.
-						const tags = (n.tags || []).map(normalizedTagKey).filter(Boolean)
-						if (tags.length) {
-							const row = document.createElement("div")
-							row.className = "noteCardTags"
-							for (const t of tags) {
-								const chip = document.createElement("span")
-								chip.className = `noteCardTag tagTone${tagTone(t)}`
-								chip.textContent = t
-								row.appendChild(chip)
-							}
-							text.appendChild(row)
-						}
-					}
-					const when = formatNoteDate(n.lastEditingDate)
-					if (when) {
-						const d = document.createElement("div")
-						d.className = "noteCardDate"
-						d.textContent = when
-						text.appendChild(d)
-					}
-					card.appendChild(text)
-					if (thumbURL && (layout === "list" || (layout === "poster" && !card.classList.contains("noteCardPoster")))) {
-						const img = document.createElement("img")
-						img.className = "noteCardThumb"
-						img.loading = "lazy"
-						img.decoding = "async"
-						img.src = thumbURL
-						img.alt = ""
-						card.appendChild(img)
-					}
-					card.addEventListener("click", () => navigate({ collectionId, noteUuid: n.uuid }))
-					cards.appendChild(card)
+				const cards = el("div", `noteCards layout-${layout}`)
+				// With no photo in the whole collection there is no height to keep in line.
+				const holdsPhotoSpace = (layout === "grid" || layout === "cover") && notes.some(noteThumbnailURL)
+				cards.append(...notes.map((n) => noteCard(n, layout, collectionId, holdsPhotoSpace)))
+				view.append(cards)
+				show(view)
+			}
+
+			const noteCard = (n, layout, collectionId, holdsPhotoSpace) => {
+				const card = linkTo(el("a", "noteCard"), { collectionId, noteUuid: n.uuid })
+				const thumbURL = noteThumbnailURL(n)
+				// Poster needs a photo to sit on; without one the card reads like a list card.
+				if (layout === "poster" && thumbURL) card.classList.add("noteCardPoster")
+				const photo = (className) => {
+					const img = el("img", className)
+					img.loading = "lazy"
+					img.decoding = "async"
+					img.src = thumbURL
+					img.alt = ""
+					return img
 				}
-				detailBodyEl.appendChild(cards)
-				window.scrollTo(0, 0)
+				if (thumbURL && layout !== "list") card.append(photo("noteCardPhoto"))
+				// Keeps every card the same height, photo or not, as the app does.
+				else if (holdsPhotoSpace) {
+					const tag = normalizedTagKey((n.tags || [])[0])
+					card.append(el("div", `noteCardPhoto noteCardPhotoEmpty${tag ? ` tone${tagTone(tag)}` : ""}`))
+				}
+
+				const text = el("div", "noteCardText")
+				text.append(el("div", "noteCardTitle", noteTitleFromBlocks(n)))
+				const foot = el("div", "noteCardFoot")
+				if (layout !== "grid" && layout !== "compact") {
+					const preview = notePreviewFromBlocks(n)
+					if (preview) text.append(el("p", "noteCardPreview", preview))
+					const tags = el("div", "tags")
+					tags.append(...(n.tags || []).map(normalizedTagKey).filter(Boolean).map((t) => el("span", `tag tone${tagTone(t)}`, t)))
+					foot.append(tags)
+				}
+				foot.append(el("div", "noteCardDate", formatDate(n.lastEditingDate)))
+				text.append(foot)
+				card.append(text)
+				if (thumbURL && layout === "list") card.append(photo("noteCardThumb"))
+				return card
 			}
 
 			// Mirrors the editor's type scale: TITLE is the H1, DESCRIPTION the H2
@@ -763,6 +925,17 @@
 				if (NON_DOMAIN_FILE_EXTENSIONS.has(ext)) return null
 				return `https://${token}`
 			}
+			// Plain words, where the hub's own tags become links to their notes. Anything else
+			// that starts with # ("#1", a tag no note carries) stays as written.
+			const appendWords = (frag, text) => {
+				let last = 0
+				for (const m of text.matchAll(TAG_RE)) {
+					if (!state.knownTags.has(normalizedTagKey(m[1]))) continue
+					frag.append(text.slice(last, m.index), tagLink(m[1], m[0]))
+					last = m.index + m[0].length
+				}
+				frag.append(text.slice(last))
+			}
 			const appendText = (frag, text, autoLink) => {
 				if (!text) return
 				if (!autoLink) { frag.appendChild(document.createTextNode(text)); return }
@@ -776,7 +949,7 @@
 					if (token.endsWith(")") && !token.includes("(")) token = token.slice(0, -1)
 					const url = token ? autoLinkURL(token) : null
 					if (!url || !INLINE_SAFE_SCHEME.test(url)) continue
-					if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)))
+					if (m.index > last) appendWords(frag, text.slice(last, m.index))
 					const a = document.createElement("a")
 					a.className = "mdLink"
 					a.href = url
@@ -787,7 +960,7 @@
 					last = m.index + token.length
 					AUTO_LINK_RE.lastIndex = last
 				}
-				if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)))
+				if (last < text.length) appendWords(frag, text.slice(last))
 			}
 
 			// A location link (`[📍 name](Apple Maps URL)`) renders as the same chip the app
@@ -876,14 +1049,8 @@
 							const uuid = url.replace(INTERNAL_NOTE_SCHEME, "").replace(/\/+$/, "")
 							const target = routeForNoteUuid(uuid)
 							if (target) {
-								const a = document.createElement("a")
-								a.className = "mdLink"
-								a.href = buildRouteURL(target)
+								const a = linkTo(el("a", "mdLink"), target)
 								a.appendChild(renderInlineMarkdown(label, false))
-								a.addEventListener("click", (event) => {
-									event.preventDefault()
-									navigate(target)
-								})
 								frag.appendChild(a)
 							} else {
 								// Note not published in any collection here: label only.
@@ -1081,45 +1248,48 @@
 					renderHubView()
 					return
 				}
-				state.selectedCollectionId = fromCollectionId || null
-				state.selectedNoteUuid = noteUuid
-				showDetail()
-				hubTitleEl.style.display = "none"
+				const collection = collectionById(fromCollectionId) || collectionById(routeForNoteUuid(noteUuid)?.collectionId)
+				setHeader("note", collection?.id || null)
+				document.title = `${noteTitleFromBlocks(note)} · Konuq`
 
-				if (fromCollectionId) {
-					setNav({ back: { target: { collectionId: fromCollectionId }, label: "← Back to collection" }, home: true })
-				} else {
-					setNav({ home: true })
+				const siblings = collection ? notesOf(collection) : [note]
+				const view = el("div", siblings.length > 1 ? "noteLayout view" : "noteLayout alone view")
+				if (siblings.length > 1) view.append(noteRail(collection, siblings, noteUuid))
+
+				const column = el("div")
+				if (collection) {
+					const back = linkTo(el("a", "backLink"), { collectionId: collection.id })
+					back.append("←", collectionLabel(collection))
+					column.append(back)
 				}
-
-				const noteTitle = noteTitleFromBlocks(note)
-				document.title = `${noteTitle} · Konuq`
-				// The note's own TITLE block acts as the heading, so hide the detail head.
-				const headEl = detailEl.querySelector(".detailHead")
-				if (headEl) headEl.style.display = "none"
-				detailBodyEl.innerHTML = ""
+				const paper = el("article", "paper")
+				const dates = el("div", "paperDates")
+				const planted = formatDate(note.creationDate, { full: true })
+				const tended = formatDate(note.lastEditingDate, { full: true })
+				if (planted) dates.append(el("span", "", `Planted ${planted}`))
+				if (tended && tended !== planted) dates.append(el("span", "", `Tended ${tended}`))
+				paper.append(dates)
 
 				const reader = document.createElement("div")
 				reader.className = "reader"
 
 				// Image rows that follow each other are one carousel, exactly as the editor
-				// shows them: photos at the block's size, side by side on wide screens (one per
-				// 380px, three at most), a caption under each photo, one dot per scroll stop,
+				// shows them: photos at the block's size, two side by side where there is room
+				// (one per 300px), a caption under each photo, one dot per scroll stop,
 				// and a tap opening the full-screen viewer that swipes through the same photos.
 				const isWebImage = (b) => b.type === "IMAGE" && b.mediaReference && String(b.mediaReference).startsWith("media:") && !!resolveImageURL(b.mediaReference)
-				const mediaHeight = (b) => {
-					const style = String(b.mediaStyle || "MEDIUM").toUpperCase()
-					return style === "SMALL" ? 140 : style === "LARGE" ? 320 : 220
+				const mediaSize = (b) => {
+					const style = String(b.mediaStyle || "MEDIUM").toLowerCase()
+					return style === "small" || style === "large" ? style : "medium"
 				}
 				const captionOf = (b) => String(b.markdown || "").trim()
 				const renderMediaPage = (b, index, onTap) => {
 					const page = document.createElement("figure")
-					page.className = "mediaPage"
+					page.className = `mediaPage ${mediaSize(b)}`
 					const img = document.createElement("img")
 					img.loading = "lazy"
 					img.decoding = "async"
 					img.src = resolveImageURL(b.mediaReference)
-					img.style.height = `${mediaHeight(b)}px`
 					const caption = captionOf(b)
 					img.alt = caption ? mdToPlainText(caption) : ""
 					img.addEventListener("click", () => onTap(index))
@@ -1212,8 +1382,7 @@
 					media.appendChild(track)
 					if (items.length <= 1) return media
 
-					// Same rule as the editor: one photo per 380px of width, three at most.
-					const columns = () => Math.max(1, Math.min(3, Math.floor(track.clientWidth / 380)))
+					const columns = () => Math.max(1, Math.min(2, Math.floor(track.clientWidth / 300)))
 					let cols = 0
 					const applyColumns = () => {
 						const wanted = columns()
@@ -1221,7 +1390,7 @@
 						cols = wanted
 						media.style.setProperty("--cols", String(cols))
 					}
-					const pageWidth = () => track.firstElementChild ? track.firstElementChild.getBoundingClientRect().width + 8 : track.clientWidth
+					const pageWidth = () => track.firstElementChild ? track.firstElementChild.getBoundingClientRect().width + 10 : track.clientWidth
 					const positions = () => Math.max(1, items.length - cols + 1)
 
 					const dots = document.createElement("div")
@@ -1284,38 +1453,87 @@
 
 					const div = document.createElement("div")
 					div.className = blockClass(b.type)
-					renderBlockMarkdown(div, blockMarkdown(b))
+					// Code is shown as written: no links, no emphasis, no dividers inside it.
+					if (b.type === "CODE") div.textContent = blockMarkdown(b)
+					else renderBlockMarkdown(div, blockMarkdown(b))
 					reader.appendChild(div)
 				}
 				flushGallery()
 
-				detailBodyEl.appendChild(reader)
-				window.scrollTo(0, 0)
+				paper.append(reader)
+				column.append(paper)
+				const after = noteAfter(note, collection, siblings)
+				if (after) column.append(after)
+				view.append(column)
+				show(view)
 			}
 
-			const renderRoute = ({ collectionId = null, noteUuid = null } = {}) => {
+			/** The collection's notes, beside the one being read. */
+			const noteRail = (collection, notes, currentUuid) => {
+				const rail = el("nav", "rail")
+				rail.setAttribute("aria-label", `Notes in ${collection.title || "this collection"}`)
+				const head = linkTo(el("a", "railHead"), { collectionId: collection.id })
+				head.append(collectionLabel(collection))
+				const list = el("ul", "railList")
+				list.append(...notes.map((n) => {
+					const item = el("li")
+					const link = linkTo(el("a", "", noteTitleFromBlocks(n)), { collectionId: collection.id, noteUuid: n.uuid })
+					if (n.uuid === currentUuid) link.setAttribute("aria-current", "page")
+					item.append(link)
+					return item
+				}))
+				rail.append(head, list)
+				return rail
+			}
+
+			/** Where to go from a note: the ones that link to it, then its neighbours. */
+			const noteAfter = (note, collection, siblings) => {
+				const after = el("div", "noteAfter")
+				const linked = [...(state.linkedFrom.get(note.uuid) || [])].filter((n) => routeForNoteUuid(n.uuid)).sort(byTended)
+				if (linked.length) {
+					const section = el("section")
+					const rows = el("div", "rows")
+					rows.append(...linked.map((n) => noteRow(n)))
+					section.append(el("h2", "", "Linked from"), rows)
+					after.append(section)
+				}
+				const at = siblings.findIndex((n) => n.uuid === note.uuid)
+				const steps = el("nav", "steps")
+				steps.setAttribute("aria-label", "Previous and next note")
+				const step = (n, label, className) => {
+					const link = linkTo(el("a", className), { collectionId: collection.id, noteUuid: n.uuid })
+					link.append(el("small", "", label), el("span", "", noteTitleFromBlocks(n)))
+					steps.append(link)
+				}
+				if (siblings[at - 1]) step(siblings[at - 1], "← Previous", "step previous")
+				if (siblings[at + 1]) step(siblings[at + 1], "Next →", "step next")
+				if (steps.children.length) after.append(steps)
+				return after.children.length ? after : null
+			}
+
+			const renderRoute = ({ collectionId = null, noteUuid = null, query = null } = {}) => {
 				if (!state.payload) return
-				// The detail head is hidden for notes; restore it for other views.
-				const headEl = detailEl.querySelector(".detailHead")
-				if (headEl) headEl.style.display = ""
+				if (query) { renderResults(query); return }
+				if (document.activeElement !== searchInputEl) searchInputEl.value = ""
 				if (noteUuid) { renderNoteView(noteUuid, collectionId); return }
 				if (collectionId) { renderCollectionView(collectionId); return }
 				renderHubView()
 			}
 
-			window.addEventListener("popstate", () => {
+			window.addEventListener("popstate", (e) => {
 				if (!state.payload) return
+				searchInputEl.blur()
 				renderRoute(resolveRouteSegments(parseRoute()))
+				window.scrollTo(0, e.state?.scroll || 0)
 			})
 
 			const load = async () => {
 				const route = parseRoute()
 				let shareId = null
 				if (route.mode === "slug") {
-					statusPillEl.textContent = "Loading"
 					const resolved = await resolveSlug(route.hubSlug)
 					if (!resolved) {
-						renderEmpty("Not found", "This address is not available.")
+						showMessage("Not found", "This address is not available.")
 						return
 					}
 					shareId = resolved.shareId
@@ -1323,7 +1541,7 @@
 					// If an old alias was used, rewrite the URL to the current slug.
 					if (resolved.redirect && resolved.canonicalSlug) {
 						const tail = [route.collectionSlug, route.noteSlug].filter(Boolean).map(encodeURIComponent).join("/")
-						history.replaceState(null, "", `/${encodeURIComponent(resolved.canonicalSlug)}${tail ? "/" + tail : ""}`)
+						history.replaceState(null, "", `/${encodeURIComponent(resolved.canonicalSlug)}${tail ? "/" + tail : ""}${window.location.search}`)
 					}
 				} else {
 					shareId = route.shareId
@@ -1332,33 +1550,31 @@
 				if (!shareId) {
 					const atRoot = window.location.pathname === "/" && !window.location.search
 					if (atRoot) {
-						renderEmpty("Konuq", "This space is published with Konuq.")
+						showMessage("Konuq", "This space is published with Konuq.")
 					} else {
-						renderEmpty("Missing link", "No address found in URL.")
+						showMessage("Missing link", "No address found in URL.")
 					}
 					return
 				}
 				state.shareId = shareId
 
 				try {
-					statusPillEl.textContent = "Loading"
 					const res = await fetch(payloadURL(shareId), { cache: "no-store" })
 					if (!res.ok) {
-						renderEmpty("Not found", "This hub link is not available.")
+						showMessage("Not found", "This hub link is not available.")
 						return
 					}
 					const payload = await res.json()
 					if (payload && payload.disabled === true) {
-						renderEmpty("Not available", payload.message || "This hub is no longer available.")
+						showMessage("Not available", payload.message || "This hub is no longer available.")
 						return
 					}
 					state.payload = payload
 					buildCollectionSlugMaps()
-					hubTitleEl.textContent = payload?.hub?.title || "Konuq Hub"
-					statusPillEl.textContent = "Public"
+					prepareHub()
 					renderRoute(resolveRouteSegments(route))
 				} catch {
-					renderEmpty("Load failed", "Unable to fetch the published hub.")
+					showMessage("Load failed", "Unable to fetch the published hub.")
 				}
 			}
 
