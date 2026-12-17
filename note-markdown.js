@@ -126,19 +126,26 @@ const NoteMarkdown = (() => {
 		}
 	}
 
-	/** The cells of a line, where \| is a bar that belongs to the text. */
+	/** The cells of a line, where \| and \- are characters that belong to the text. */
 	const cellsOf = (line) => {
 		const trimmed = line.trim()
 		const out = []
 		let cell = ""
 		for (let i = 0; i < trimmed.length; i++) {
-			if (trimmed[i] === "\\" && i + 1 < trimmed.length) { i++; cell += trimmed[i] === "|" ? "|" : `\\${trimmed[i]}` }
+			if (trimmed[i] === "\\" && i + 1 < trimmed.length) { i++; cell += "|-".includes(trimmed[i]) ? trimmed[i] : `\\${trimmed[i]}` }
 			else if (trimmed[i] === "|") { out.push(cell); cell = "" }
 			else cell += trimmed[i]
 		}
 		if (cell) out.push(cell)
 		if (trimmed.startsWith("|")) out.shift()
 		return out.map((text) => text.trim().replaceAll("<br>", "\n"))
+	}
+
+	/** The rule of another table: the line above it is that table's header, not a row. */
+	const isNextRule = (line, columns) => {
+		if (!line?.includes("|")) return false
+		const marks = cellsOf(line)
+		return marks.length === columns && marks.every((cell) => /^:*-[-:]*-:*$/.test(cell)) && !line.includes("\\")
 	}
 
 	const tableAt = (lines, start) => {
@@ -149,7 +156,9 @@ const NoteMarkdown = (() => {
 		const rows = [header]
 		let end = start + 2
 		for (; end < lines.length && lines[end].startsWith("|"); end++) {
-			const row = cellsOf(lines[end]).slice(0, header.length)
+			const cells = cellsOf(lines[end])
+			if (isNextRule(lines[end + 1], cells.length)) break
+			const row = cells.slice(0, header.length)
 			rows.push([...row, ...Array(header.length - row.length).fill("")])
 		}
 		return { kind: "table", rows, end }
